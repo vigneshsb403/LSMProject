@@ -1,0 +1,13 @@
+city,aqi,latitude,longitude,pollution_level
+Bangalore,85,12.9716,77.5946,moderate
+Chennai,92,13.0827,80.2707,moderate
+Hyderabad,110,17.385,78.4867,unhealthy_sensitive
+Thiruvananthapuram,45,8.5241,76.9366,good
+Kochi,55,9.9312,76.2673,moderate
+Coimbatore,65,11.0168,76.9558,moderate
+Mysore,50,12.2958,76.6394,good
+Mangalore,40,12.9141,74.856,good
+Madurai,70,9.9252,78.1198,moderate
+Tiruchirappalli,60,10.7905,78.7047,moderate
+Visakhapatnam,75,17.6868,83.2185,moderate
+Vijayawada,80,16.5062,80.648,moderate
