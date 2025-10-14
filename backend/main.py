@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FastAPI backend for real estate price prediction
+FastAPI backend for land price prediction
 """
 
 from fastapi import FastAPI, HTTPException
@@ -18,8 +18,8 @@ sys.path.append(str(Path(__file__).parent.parent))
 from models.price_prediction_model import PricePredictionModel
 
 app = FastAPI(
-    title="Real Estate Price Prediction API",
-    description="API for predicting real estate price growth in South India",
+    title="Land Price Growth Prediction API",
+    description="API for predicting land price growth in South India",
     version="1.0.0"
 )
 
@@ -39,9 +39,9 @@ class PredictionRequest(BaseModel):
     building_height: float = Field(..., description="Building height in meters", ge=1, le=100)
     population_density: int = Field(..., description="Population density in persons per sq km", ge=100, le=20000)
     pollution_level: str = Field(..., description="Pollution level", pattern="^(good|moderate|unhealthy_sensitive|unhealthy)$")
-    current_price: float = Field(..., description="Current market price per sq ft", ge=500, le=50000)
-    location_lat: float = Field(..., description="Latitude", ge=8, le=15)
-    location_lon: float = Field(..., description="Longitude", ge=74, le=80)
+    current_price: float = Field(..., description="Current land price per sq ft", ge=500, le=50000)
+    location_lat: float = Field(..., description="Latitude", ge=7, le=20)
+    location_lon: float = Field(..., description="Longitude", ge=72, le=95)
     building_age: float = Field(..., description="Building age in years", ge=0, le=50)
     area: float = Field(..., description="Property area in sq ft", ge=100, le=10000)
 
@@ -53,7 +53,7 @@ class PredictionResponse(BaseModel):
 
 @app.get("/")
 async def root():
-    return {"message": "Real Estate Price Prediction API", "version": "1.0.0"}
+    return {"message": "Land Price Growth Prediction API", "version": "1.0.0"}
 
 @app.get("/health")
 async def health_check():
@@ -62,7 +62,7 @@ async def health_check():
 @app.post("/predict", response_model=PredictionResponse)
 async def predict_price_growth(request: PredictionRequest):
     """
-    Predict if real estate price will grow based on building and location features
+    Predict if land price will grow based on building and location features
     """
     try:
         # Convert request to dict
@@ -73,7 +73,7 @@ async def predict_price_growth(request: PredictionRequest):
 
         # Create response message
         growth_text = "grow" if result['price_growth'] else "not grow"
-        message = f"Based on the provided features, the property price is predicted to {growth_text} with {result['confidence']:.1%} confidence."
+        message = f"Based on the provided features, the land price is predicted to {growth_text} with {result['confidence']:.1%} confidence."
 
         response = PredictionResponse(
             price_growth=result['price_growth'],
@@ -105,14 +105,14 @@ async def get_south_india_bounds():
     """Get geographic bounds for South India"""
     return {
         "bounds": {
-            "north": 15.0,
-            "south": 8.0,
-            "east": 80.0,
-            "west": 74.0
+            "north": 20.0,
+            "south": 7.0,
+            "east": 95.0,
+            "west": 72.0
         },
         "states": [
             "Karnataka", "Tamil Nadu", "Kerala", "Andhra Pradesh",
-            "Telangana", "Goa", "Puducherry"
+            "Telangana", "Goa", "Puducherry", "Odisha", "West Bengal"
         ]
     }
 
