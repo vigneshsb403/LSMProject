@@ -77,6 +77,41 @@ def create_map(center_lat=12.9716, center_lon=77.5946, zoom_start=10, marker=Non
     return m
 
 def main():
+    st.markdown("""
+    <style>
+        .main .block-container {
+            font-size: 18px;
+        }
+        h1 {
+            font-size: 2.5rem !important;
+        }
+        h2 {
+            font-size: 2rem !important;
+        }
+        h3 {
+            font-size: 1.5rem !important;
+        }
+        [data-testid="stSidebar"] {
+            font-size: 16px;
+        }
+        [data-testid="stSidebar"] h1 {
+            font-size: 1.8rem !important;
+        }
+        [data-testid="stSidebar"] h2 {
+            font-size: 1.5rem !important;
+        }
+        [data-testid="stSidebar"] h3 {
+            font-size: 1.3rem !important;
+        }
+        .stMarkdown {
+            font-size: 18px;
+        }
+        p, div, span {
+            font-size: 18px !important;
+        }
+    </style>
+    """, unsafe_allow_html=True)
+    
     st.title("🏠 Land Price Predictor - South India")
     st.markdown("Predict land price growth using building height as a proxy and location data")
 
@@ -165,7 +200,7 @@ def main():
         try:
             bh_resp = requests.get(
                 f"{API_BASE_URL}/building-heights",
-                params={"lat": lat, "lon": lon, "radius_m": 1000},
+                params={"lat": lat, "lon": lon, "radius_m": 200},
                 timeout=8,
             )
             if bh_resp.status_code == 200:
