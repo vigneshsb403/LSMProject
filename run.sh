@@ -14,6 +14,13 @@ fi
 echo "🔧 Activating virtual environment..."
 source venv/bin/activate
 
+echo "🧪 Checking Google Earth Engine credentials..."
+if [ -z "$GOOGLE_APPLICATION_CREDENTIALS" ] && [ -z "$EE_SERVICE_ACCOUNT" ]; then
+    echo "⚠️  EE credentials not detected. If /building-heights returns an error, set:"
+    echo "   export GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/service_account.json"
+    echo "   export EE_SERVICE_ACCOUNT=service-account@project.iam.gserviceaccount.com"
+fi
+
 echo "🚀 Starting backend API..."
 python3 backend/main.py &
 BACKEND_PID=$!

@@ -16,6 +16,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).parent.parent))
 
 from models.price_prediction_model import PricePredictionModel
+from backend.gee_client import get_height_trend
 
 app = FastAPI(
     title="Land Price Growth Prediction API",
@@ -179,6 +180,15 @@ async def get_location_data(lat: float, lon: float):
             "nearest_pollution_city": "Default Location",
             "error": str(e)
         }
+
+@app.get("/building-heights")
+async def building_heights(lat: float, lon: float, radius_m: int = 1000):
+    """Get average building height trend for the latest two timestamps within radius."""
+    try:
+        result = get_height_trend(lat=lat, lon=lon, radius_m=radius_m)
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to fetch building heights: {str(e)}")
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8001)

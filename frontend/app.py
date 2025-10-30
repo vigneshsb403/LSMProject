@@ -142,6 +142,7 @@ def main():
 
     # Fetch location data for current coords
     location_data = None
+    building_heights = None
     in_bounds_current = (
         SOUTH_INDIA_BOUNDS["south"] <= lat <= SOUTH_INDIA_BOUNDS["north"]
         and SOUTH_INDIA_BOUNDS["west"] <= lon <= SOUTH_INDIA_BOUNDS["east"]
@@ -160,6 +161,19 @@ def main():
                 st.sidebar.warning("Could not fetch location data")
         except requests.exceptions.RequestException:
             st.sidebar.warning("Could not connect to data service")
+        # Fetch building heights trend (non-blocking importance)
+        try:
+            bh_resp = requests.get(
+                f"{API_BASE_URL}/building-heights",
+                params={"lat": lat, "lon": lon, "radius_m": 1000},
+                timeout=8,
+            )
+            if bh_resp.status_code == 200:
+                building_heights = bh_resp.json()
+            else:
+                building_heights = {"trend": "unknown"}
+        except requests.exceptions.RequestException:
+            building_heights = {"trend": "unknown"}
     else:
         st.sidebar.info("Pick a location within South India bounds to load data")
 
@@ -173,113 +187,37 @@ def main():
         population_density = location_data['population_density']
         pollution_level = location_data['pollution_level']
 
-    # Building characteristics
-    st.sidebar.subheader("🏢 Site Context")
+    # Building heights signal
+    if building_heights:
+        st.sidebar.subheader("🏗️ Open Buildings Signal")
+        latest_mean = building_heights.get("latest_mean_m")
+        diff_m = building_heights.get("diff_m")
+        trend = building_heights.get("trend", "unknown")
+        if latest_mean is not None:
+            st.sidebar.write(f"**Avg Height (latest):** {latest_mean:.1f} m")
+        if diff_m is not None:
+            st.sidebar.write(f"**Δ Height (latest vs prev):** {diff_m:+.1f} m")
+        st.sidebar.write(f"**Trend:** {str(trend).title()}")
 
-    building_height = st.sidebar.slider(
-        "Building Height (meters)",
-        min_value=1,
-        max_value=100,
-        value=25,
-        step=1
-    )
-
-    building_age = st.sidebar.slider(
-        "Building Age (years)",
-        min_value=0,
-        max_value=50,
-        value=5,
-        step=1
-    )
-
-    area = st.sidebar.slider(
-        "Property Area (sq ft)",
-        min_value=100,
-        max_value=10000,
-        value=1200,
-        step=50
-    )
-
-    # Economic factors
-    st.sidebar.subheader("💰 Land Market Details")
-
-    current_price = st.sidebar.number_input(
-        "Current Land Price (₹ per sq ft)",
-        min_value=500,
-        max_value=50000,
-        value=5000,
-        step=100
-    )
-
-
-    def predict_and_render():
-        with st.spinner("Analyzing land data..."):
-            try:
-                if population_density is None or pollution_level is None:
-                    st.warning("Location data unavailable. Pick a valid location.")
-                    return
-                request_data = {
-                    "building_height": building_height,
-                    "population_density": population_density,
-                    "pollution_level": pollution_level,
-                    "current_price": current_price,
-                    "location_lat": lat,
-                    "location_lon": lon,
-                    "building_age": building_age,
-                    "area": area
-                }
-                response = requests.post(
-                    f"{API_BASE_URL}/predict",
-                    json=request_data,
-                    timeout=10
-                )
-                if response.status_code == 200:
-                    result = response.json()
-                    st.success("Prediction completed!")
-                    col1, col2 = st.columns(2)
-                    with col1:
-                        if result["price_growth"]:
-                            st.metric("Land Price Prediction", "📈 Will Grow", f"+{result['probabilities']['growth']:.1%}")
-                        else:
-                            st.metric("Land Price Prediction", "📉 Won't Grow", f"{result['probabilities']['no_growth']:.1%}")
-                    with col2:
-                        st.metric("Confidence", f"{result['confidence']:.1%}", "Model Certainty")
-                    st.subheader("📊 Detailed Analysis")
-                    st.info(result["message"])
-                    st.subheader("🎯 Prediction Probabilities")
-                    prob_df = pd.DataFrame({
-                        "Outcome": ["Land Price Growth", "No Growth"],
-                        "Probability": [
-                            f"{result['probabilities']['growth']:.1%}",
-                            f"{result['probabilities']['no_growth']:.1%}"
-                        ]
-                    })
-                    st.table(prob_df)
-                    st.subheader("🔍 Key Factors Considered")
-                    factors = {
-                        "Building Height": f"{building_height}m",
-                        "Population Density": f"{population_density:,} persons/sq km",
-                        "Air Quality": f"{(pollution_level or '').replace('_', ' ').title()} (AQI: {location_data.get('aqi', 'N/A') if location_data else 'N/A'})",
-                        "Current Land Price": f"₹{current_price:,}/sq ft",
-                        "Location": f"{lat:.4f}°N, {lon:.4f}°E ({location_data.get('nearest_city', 'Unknown') if location_data else 'Unknown'})",
-                        "Building Age": f"{building_age} years",
-                        "Property Area": f"{area:,} sq ft"
-                    }
-                    factors_df = pd.DataFrame(list(factors.items()), columns=["Factor", "Value"])
-                    st.table(factors_df)
-                else:
-                    st.error(f"API Error: {response.status_code} - {response.text}")
-            except requests.exceptions.RequestException as e:
-                st.error(f"Connection Error: Could not connect to prediction service. {str(e)}")
-                st.info("Make sure the backend API is running on http://localhost:8001")
-
-    auto_predict = st.sidebar.checkbox("Auto-predict on pin", value=True)
-    predict_ready = location_data is not None and in_bounds_current
-    if auto_predict and coords_changed and predict_ready:
-        predict_and_render()
+    st.subheader("Open Buildings Insight")
+    if building_heights and isinstance(building_heights, dict):
+        latest_mean = building_heights.get("latest_mean_m")
+        prev_mean = building_heights.get("previous_mean_m")
+        diff_m = building_heights.get("diff_m")
+        trend = building_heights.get("trend", "unknown")
+        if latest_mean is not None and prev_mean is not None and diff_m is not None:
+            st.write(f"Avg height latest: {latest_mean:.1f} m; previous: {prev_mean:.1f} m; change: {diff_m:+.1f} m.")
+        st.write(f"Trend: {str(trend).title()}")
+        if trend == "increasing":
+            st.success("Heights rising nearby → land prices likely to increase.")
+        elif trend == "decreasing":
+            st.warning("Heights declining nearby → potential price softening.")
+        elif trend == "stable":
+            st.info("Heights stable nearby → neutral price signal.")
+        else:
+            st.info("Trend unavailable for this location.")
     else:
-        if st.sidebar.button("🔮 Predict Price Growth", type="primary", disabled=not predict_ready):
-            predict_and_render()
+        st.info("Open Buildings trend unavailable for this location.")
 
     # Information section
     st.markdown("---")

@@ -81,7 +81,19 @@ The API will be available at `http://localhost:8001`
 ```bash
 streamlit run frontend/app.py --server.headless true
 ```
-The web app will open at `http://localhost:8501`
+The web app will open at `   http://localhost:8501`
+
+### Google Earth Engine Setup
+
+To enable Open Buildings Temporal V1 integration:
+
+1. Install dependencies (already in `requirements.txt`): `earthengine-api`.
+2. Configure credentials:
+   - Service account (recommended):
+     - macOS/Linux: `export GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/service_account.json`
+     - Windows (PowerShell): `$env:GOOGLE_APPLICATION_CREDENTIALS = 'C:\\path\\to\\service_account.json'`
+   - Or run user auth: `earthengine authenticate` and follow the browser flow.
+3. Start the backend after credentials are set so the API can initialize EE.
 
 ## 📊 Data Sources
 
@@ -191,6 +203,17 @@ Get population density and air quality data for a specific location based on coo
 
 ### GET `/south-india-bounds`
 Get geographic bounds and state information for South India.
+
+### GET `/building-heights?lat={lat}&lon={lon}&radius_m=1000`
+Get average building height and trend near a point (1 km default). Returns:
+```json
+{
+  "previous_mean_m": 12.4,
+  "latest_mean_m": 13.3,
+  "diff_m": 0.9,
+  "trend": "increasing"
+}
+```
 
 ## 🎨 Frontend Features
 
