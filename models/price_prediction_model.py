@@ -7,8 +7,8 @@ import pandas as pd
 import numpy as np
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler, LabelEncoder
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import classification_report, accuracy_score
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
+from sklearn.metrics import classification_report, accuracy_score, mean_squared_error, r2_score
 import xgboost as xgb
 import joblib
 from pathlib import Path
@@ -22,6 +22,8 @@ class PricePredictionModel:
         self.scaler = StandardScaler()
         self.label_encoder = LabelEncoder()
         self.model = None
+        self.price_regressor = None
+        self.price_scaler = StandardScaler()
 
     def create_synthetic_training_data(self):
         """
@@ -215,6 +217,148 @@ class PricePredictionModel:
                 'growth': float(probability[1]),
                 'no_growth': float(probability[0])
             }
+        }
+
+    def train_price_regressor(self, df):
+        """Train a regression model to predict actual land price"""
+        print("Training land price regression model...")
+        
+        df_copy = df.copy()
+        if not hasattr(self.label_encoder, 'classes_') or len(self.label_encoder.classes_) == 0:
+            self.label_encoder.fit(df_copy['pollution_level'])
+        df_copy['pollution_encoded'] = self.label_encoder.transform(df_copy['pollution_level'])
+        
+        feature_columns = [
+            'building_height', 'population_density', 'pollution_encoded',
+            'location_lat', 'location_lon', 'building_age', 'area'
+        ]
+        
+        X = df_copy[feature_columns]
+        y = df_copy['current_price']
+        
+        X_train, X_test, y_train, y_test = train_test_split(
+            X, y, test_size=0.2, random_state=42
+        )
+        
+        X_train_scaled = pd.DataFrame(
+            self.price_scaler.fit_transform(X_train),
+            columns=X_train.columns
+        )
+        X_test_scaled = pd.DataFrame(
+            self.price_scaler.transform(X_test),
+            columns=X_test.columns
+        )
+        
+        self.price_regressor = xgb.XGBRegressor(
+            n_estimators=100,
+            max_depth=6,
+            learning_rate=0.1,
+            random_state=42
+        )
+        
+        self.price_regressor.fit(X_train_scaled, y_train)
+        
+        y_pred = self.price_regressor.predict(X_test_scaled)
+        r2 = r2_score(y_test, y_pred)
+        rmse = np.sqrt(mean_squared_error(y_test, y_pred))
+        
+        print(f"Price Regression Model Performance:")
+        print(f"R² Score: {r2:.3f}")
+        print(f"RMSE: {rmse:.2f}")
+        
+        model_path = self.model_dir / "land_price_regressor.pkl"
+        joblib.dump(self.price_regressor, model_path)
+        
+        scaler_path = self.model_dir / "price_scaler.pkl"
+        joblib.dump(self.price_scaler, scaler_path)
+        
+        return self.price_regressor
+
+    def predict_land_price(self, features):
+        """
+        Predict actual land price per sq ft using all available features
+        
+        Args:
+            features (dict): Dictionary containing:
+                - building_height: float (meters) - from latest_mean_m
+                - population_density: int (persons/sq km)
+                - pollution_level: str ('good', 'moderate', 'unhealthy_sensitive', 'unhealthy')
+                - aqi: int (Air Quality Index)
+                - location_lat: float
+                - location_lon: float
+                - building_trend: str ('increasing', 'decreasing', 'stable') - optional
+                - building_age: float (years) - optional, defaults to 10
+                - area: float (sq ft) - optional, defaults to 1000
+        """
+        if self.price_regressor is None:
+            model_path = self.model_dir / "land_price_regressor.pkl"
+            if model_path.exists():
+                self.price_regressor = joblib.load(model_path)
+                self.price_scaler = joblib.load(self.model_dir / "price_scaler.pkl")
+                encoder_path = self.model_dir / "label_encoder.pkl"
+                if encoder_path.exists():
+                    self.label_encoder = joblib.load(encoder_path)
+                if not hasattr(self.label_encoder, 'classes_') or len(self.label_encoder.classes_) == 0:
+                    self.label_encoder.fit(['good', 'moderate', 'unhealthy_sensitive', 'unhealthy'])
+            else:
+                df = self.create_synthetic_training_data()
+                self.train_price_regressor(df)
+        
+        input_features = features.copy()
+        
+        building_height = input_features.get('building_height', 15.0)
+        population_density = input_features.get('population_density', 5000)
+        pollution_level = input_features.get('pollution_level', 'moderate')
+        location_lat = input_features.get('location_lat', 12.9716)
+        location_lon = input_features.get('location_lon', 77.5946)
+        building_age = input_features.get('building_age', 10.0)
+        area = input_features.get('area', 1000.0)
+        aqi = input_features.get('aqi', 50)
+        building_trend = input_features.get('building_trend', 'stable')
+        
+        pollution_encoded = self.label_encoder.transform([pollution_level])[0]
+        
+        trend_multiplier = {
+            'increasing': 1.15,
+            'stable': 1.0,
+            'decreasing': 0.9,
+            'unknown': 1.0
+        }.get(building_trend, 1.0)
+        
+        input_df = pd.DataFrame([{
+            'building_height': building_height,
+            'population_density': population_density,
+            'pollution_encoded': pollution_encoded,
+            'location_lat': location_lat,
+            'location_lon': location_lon,
+            'building_age': building_age,
+            'area': area
+        }])
+        
+        X_scaled = self.price_scaler.transform(input_df)
+        predicted_price = self.price_regressor.predict(X_scaled)[0]
+        
+        predicted_price *= trend_multiplier
+        
+        predicted_price = max(500, min(50000, predicted_price))
+        
+        avg_price_per_sqft = 5000
+        buy_threshold = avg_price_per_sqft * 0.85
+        
+        should_buy = predicted_price <= buy_threshold
+        
+        recommendation = "BUY" if should_buy else "DON'T BUY"
+        reason = (
+            f"Predicted price (₹{predicted_price:.0f}/sq ft) is below market average"
+            if should_buy
+            else f"Predicted price (₹{predicted_price:.0f}/sq ft) is above market average"
+        )
+        
+        return {
+            'predicted_price_per_sqft': float(predicted_price),
+            'recommendation': recommendation,
+            'reason': reason,
+            'should_buy': should_buy
         }
 
 def main():

@@ -52,6 +52,23 @@ class PredictionResponse(BaseModel):
     probabilities: dict
     message: str
 
+class LandPriceRequest(BaseModel):
+    building_height: Optional[float] = Field(None, description="Building height in meters")
+    population_density: int = Field(..., description="Population density in persons per sq km")
+    pollution_level: str = Field(..., description="Pollution level", pattern="^(good|moderate|unhealthy_sensitive|unhealthy)$")
+    aqi: int = Field(..., description="Air Quality Index")
+    location_lat: float = Field(..., description="Latitude", ge=7, le=20)
+    location_lon: float = Field(..., description="Longitude", ge=72, le=95)
+    building_trend: Optional[str] = Field(None, description="Building trend", pattern="^(increasing|decreasing|stable|unknown)$")
+    building_age: Optional[float] = Field(None, description="Building age in years")
+    area: Optional[float] = Field(None, description="Property area in sq ft")
+
+class LandPriceResponse(BaseModel):
+    predicted_price_per_sqft: float
+    recommendation: str
+    reason: str
+    should_buy: bool
+
 @app.get("/")
 async def root():
     return {"message": "Land Price Growth Prediction API", "version": "1.0.0"}
@@ -189,6 +206,29 @@ async def building_heights(lat: float, lon: float, radius_m: int = 1000):
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to fetch building heights: {str(e)}")
+
+@app.post("/predict-land-price", response_model=LandPriceResponse)
+async def predict_land_price(request: LandPriceRequest):
+    """
+    Predict land price per sq ft and provide buy/don't buy recommendation
+    Uses all available location and building data
+    """
+    try:
+        features = request.dict()
+        
+        result = model.predict_land_price(features)
+        
+        response = LandPriceResponse(
+            predicted_price_per_sqft=result['predicted_price_per_sqft'],
+            recommendation=result['recommendation'],
+            reason=result['reason'],
+            should_buy=result['should_buy']
+        )
+        
+        return response
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Land price prediction failed: {str(e)}")
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8001)

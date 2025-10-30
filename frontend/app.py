@@ -254,6 +254,67 @@ def main():
     else:
         st.info("Open Buildings trend unavailable for this location.")
 
+    st.markdown("---")
+    st.subheader("💰 Land Price Prediction")
+    
+    if location_data and building_heights and in_bounds_current:
+        try:
+            latest_mean = building_heights.get("latest_mean_m", 15.0)
+            trend = building_heights.get("trend", "stable")
+            
+            prediction_request = {
+                "building_height": latest_mean,
+                "population_density": location_data['population_density'],
+                "pollution_level": location_data['pollution_level'],
+                "aqi": location_data['aqi'],
+                "location_lat": lat,
+                "location_lon": lon,
+                "building_trend": trend,
+                "building_age": 10.0,
+                "area": 1000.0
+            }
+            
+            pred_response = requests.post(
+                f"{API_BASE_URL}/predict-land-price",
+                json=prediction_request,
+                timeout=10
+            )
+            
+            if pred_response.status_code == 200:
+                prediction_result = pred_response.json()
+                predicted_price = prediction_result['predicted_price_per_sqft']
+                recommendation = prediction_result['recommendation']
+                reason = prediction_result['reason']
+                should_buy = prediction_result['should_buy']
+                
+                col1, col2 = st.columns(2)
+                
+                with col1:
+                    st.metric(
+                        label="Predicted Land Price",
+                        value=f"₹{predicted_price:,.0f}",
+                        help="Price per square foot"
+                    )
+                
+                with col2:
+                    if should_buy:
+                        st.success(f"✅ **{recommendation}**")
+                    else:
+                        st.error(f"❌ **{recommendation}**")
+                
+                st.write(f"**Reason:** {reason}")
+                
+                if should_buy:
+                    st.info("💡 This location shows good value based on current market conditions, building trends, population density, and air quality.")
+                else:
+                    st.warning("⚠️ The predicted price suggests this may not be the best investment opportunity at this time.")
+            else:
+                st.warning("Could not fetch price prediction")
+        except requests.exceptions.RequestException:
+            st.warning("Could not connect to prediction service")
+    else:
+        st.info("Select a location within South India bounds and wait for data to load to see price prediction.")
+
     # Information section
     st.markdown("---")
     st.subheader("ℹ️ About This Tool")
